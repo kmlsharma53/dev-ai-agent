@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dev Agents - Dashboard</title>
+<style>
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d27;
+    --border: #2a2d3a;
+    --text: #e1e4ed;
+    --muted: #8b8fa3;
+    --accent: #6c5ce7;
+    --green: #00b894;
+    --yellow: #fdcb6e;
+    --red: #e17055;
+    --blue: #74b9ff;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace; background: var(--bg); color: var(--text); min-height: 100vh; }
+
+  header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 16px 24px; display: flex; justify-content: space-between; align-items: center; }
+  header h1 { font-size: 18px; font-weight: 600; }
+  header h1 span { color: var(--accent); }
+  .status-badge { padding: 4px 12px; border-radius: 12px; font-size: 12px; font-weight: 600; text-transform: uppercase; }
+  .status-idle { background: var(--border); color: var(--muted); }
+  .status-running { background: rgba(108,92,231,0.2); color: var(--accent); animation: pulse 2s infinite; }
+  .status-completed { background: rgba(0,184,148,0.2); color: var(--green); }
+  .status-failed { background: rgba(225,112,85,0.2); color: var(--red); }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.6; } }
+
+  .grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; padding: 24px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+  .card h3 { font-size: 14px; color: var(--muted); margin-bottom: 12px; text-transform: uppercase; letter-spacing: 1px; }
+  .agent-status { font-size: 13px; margin-bottom: 8px; }
+  .agent-status .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+  .dot-idle { background: var(--muted); }
+  .dot-running { background: var(--accent); animation: pulse 1.5s infinite; }
+  .dot-done { background: var(--green); }
+  .dot-error { background: var(--red); }
+  .agent-detail { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .tokens { font-size: 12px; color: var(--blue); margin-top: 8px; }
+
+  .full-width { grid-column: 1 / -1; }
+  .metrics-row { display: flex; gap: 24px; padding: 0 24px 16px; }
+  .metric { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px 20px; flex: 1; text-align: center; }
+  .metric .value { font-size: 24px; font-weight: 700; color: var(--accent); }
+  .metric .label { font-size: 11px; color: var(--muted); text-transform: uppercase; margin-top: 4px; }
+
+  .timeline { max-height: 400px; overflow-y: auto; }
+  .event { padding: 8px 12px; border-left: 3px solid var(--border); margin-bottom: 4px; font-size: 12px; }
+  .event .time { color: var(--muted); margin-right: 8px; }
+  .event .agent { font-weight: 600; margin-right: 8px; }
+  .event-agent_started { border-left-color: var(--accent); }
+  .event-tool_use { border-left-color: var(--yellow); }
+  .event-tool_result { border-left-color: var(--blue); }
+  .event-agent_completed { border-left-color: var(--green); }
+  .event-agent_error { border-left-color: var(--red); }
+  .event-pipeline_started { border-left-color: var(--accent); background: rgba(108,92,231,0.05); }
+  .event-pipeline_stage { border-left-color: var(--blue); }
+  .event-pipeline_completed { border-left-color: var(--green); background: rgba(0,184,148,0.05); }
+  .event-pipeline_failed { border-left-color: var(--red); background: rgba(225,112,85,0.05); }
+
+  .task-input { grid-column: 1 / -1; }
+  .task-form { display: flex; gap: 8px; }
+  .task-form input { flex: 1; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 10px 14px; color: var(--text); font-family: inherit; font-size: 13px; }
+  .task-form input:focus { outline: none; border-color: var(--accent); }
+  .task-form button { background: var(--accent); color: #fff; border: none; border-radius: 6px; padding: 10px 20px; font-family: inherit; font-size: 13px; cursor: pointer; font-weight: 600; }
+  .task-form button:hover { opacity: 0.9; }
+  .task-form button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .results { margin-top: 16px; padding: 12px; background: var(--bg); border-radius: 6px; font-size: 12px; white-space: pre-wrap; max-height: 300px; overflow-y: auto; display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1><span>Dev Agents</span> Dashboard</h1>
+  <div id="pipeline-status" class="status-badge status-idle">Idle</div>
+</header>
+
+<div class="metrics-row" style="padding-top:16px;">
+  <div class="metric"><div class="value" id="m-input-tokens">0</div><div class="label">Input Tokens</div></div>
+  <div class="metric"><div class="value" id="m-output-tokens">0</div><div class="label">Output Tokens</div></div>
+  <div class="metric"><div class="value" id="m-duration">0s</div><div class="label">Duration</div></div>
+  <div class="metric"><div class="value" id="m-events">0</div><div class="label">Events</div></div>
+</div>
+
+<div class="grid">
+  <!-- Agent cards -->
+  <div class="card" id="card-developer">
+    <h3>Developer Agent</h3>
+    <div class="agent-status"><span class="dot dot-idle" id="dot-Developer"></span><span id="status-Developer">Idle</span></div>
+    <div class="agent-detail" id="detail-Developer">Waiting for task...</div>
+    <div class="tokens" id="tokens-Developer">Tokens: 0 in / 0 out</div>
+  </div>
+  <div class="card" id="card-reviewer">
+    <h3>Reviewer Agent</h3>
+    <div class="agent-status"><span class="dot dot-idle" id="dot-Reviewer"></span><span id="status-Reviewer">Idle</span></div>
+    <div class="agent-detail" id="detail-Reviewer">Waiting for task...</div>
+    <div class="tokens" id="tokens-Reviewer">Tokens: 0 in / 0 out</div>
+  </div>
+  <div class="card" id="card-qa">
+    <h3>QA Agent</h3>
+    <div class="agent-status"><span class="dot dot-idle" id="dot-QA"></span><span id="status-QA">Idle</span></div>
+    <div class="agent-detail" id="detail-QA">Waiting for task...</div>
+    <div class="tokens" id="tokens-QA">Tokens: 0 in / 0 out</div>
+  </div>
+
+  <!-- Task input -->
+  <div class="card task-input">
+    <h3>Submit Task</h3>
+    <div class="task-form">
+      <input type="text" id="task-input" placeholder="Describe what you want to build..." />
+      <button id="task-btn" onclick="submitTask()">Run Pipeline</button>
+    </div>
+    <div class="results" id="results-panel"></div>
+  </div>
+
+  <!-- Event timeline -->
+  <div class="card full-width">
+    <h3>Event Timeline</h3>
+    <div class="timeline" id="timeline"></div>
+  </div>
+</div>
+
+<script>
+const agentTokens = { Developer: {i:0,o:0}, Reviewer: {i:0,o:0}, QA: {i:0,o:0} };
+let totalInputTokens = 0, totalOutputTokens = 0, eventCount = 0;
+let startTime = null;
+let durationTimer = null;
+
+function formatTime(ts) {
+  return new Date(ts).toLocaleTimeString('en-US', {hour12:false, hour:'2-digit', minute:'2-digit', second:'2-digit'});
+}
+
+function setAgentStatus(name, status, detail) {
+  const dot = document.getElementById('dot-' + name);
+  const st = document.getElementById('status-' + name);
+  const dt = document.getElementById('detail-' + name);
+  if (!dot) return;
+  dot.className = 'dot dot-' + status;
+  if (st) st.textContent = status.charAt(0).toUpperCase() + status.slice(1);
+  if (dt && detail) dt.textContent = detail;
+}
+
+function updateTokens(name, input_t, output_t) {
+  if (agentTokens[name]) {
+    agentTokens[name].i += input_t;
+    agentTokens[name].o += output_t;
+    const el = document.getElementById('tokens-' + name);
+    if (el) el.textContent = `Tokens: ${agentTokens[name].i.toLocaleString()} in / ${agentTokens[name].o.toLocaleString()} out`;
+  }
+  totalInputTokens += input_t;
+  totalOutputTokens += output_t;
+  document.getElementById('m-input-tokens').textContent = totalInputTokens.toLocaleString();
+  document.getElementById('m-output-tokens').textContent = totalOutputTokens.toLocaleString();
+}
+
+function addEvent(ev) {
+  eventCount++;
+  document.getElementById('m-events').textContent = eventCount;
+  const timeline = document.getElementById('timeline');
+  const div = document.createElement('div');
+  div.className = 'event event-' + ev.event_type;
+  const dataStr = ev.data && Object.keys(ev.data).length > 0
+    ? ' — ' + Object.entries(ev.data).map(([k,v]) => k + ': ' + (typeof v === 'string' ? v.substring(0,80) : JSON.stringify(v).substring(0,80))).join(', ')
+    : '';
+  div.innerHTML = `<span class="time">${formatTime(ev.timestamp)}</span><span class="agent">${ev.agent_name}</span>${ev.event_type.replace(/_/g,' ')}${dataStr}`;
+  timeline.prepend(div);
+}
+
+function handleEvent(ev) {
+  addEvent(ev);
+  updateTokens(ev.agent_name, ev.input_tokens || 0, ev.output_tokens || 0);
+
+  switch(ev.event_type) {
+    case 'agent_started':
+      setAgentStatus(ev.agent_name, 'running', ev.data.task || 'Working...');
+      break;
+    case 'tool_use':
+      setAgentStatus(ev.agent_name, 'running', 'Using tool: ' + (ev.data.tool || ''));
+      break;
+    case 'agent_completed':
+      setAgentStatus(ev.agent_name, 'done', 'Completed');
+      break;
+    case 'agent_error':
+      setAgentStatus(ev.agent_name, 'error', ev.data.error || 'Error');
+      break;
+    case 'pipeline_started':
+      setPipelineStatus('running');
+      startTime = Date.now();
+      durationTimer = setInterval(() => {
+        const s = Math.round((Date.now() - startTime) / 1000);
+        document.getElementById('m-duration').textContent = s + 's';
+      }, 1000);
+      break;
+    case 'pipeline_completed':
+      setPipelineStatus('completed');
+      if (durationTimer) clearInterval(durationTimer);
+      document.getElementById('task-btn').disabled = false;
+      break;
+    case 'pipeline_failed':
+      setPipelineStatus('failed');
+      if (durationTimer) clearInterval(durationTimer);
+      document.getElementById('task-btn').disabled = false;
+      break;
+    case 'pipeline_stage':
+      const stage = ev.data.stage || '';
+      setAgentStatus(stage.charAt(0).toUpperCase() + stage.slice(1), 'running',
+        'Attempt ' + (ev.data.attempt || 1) + (ev.data.reason ? ' (' + ev.data.reason + ')' : ''));
+      break;
+  }
+}
+
+function setPipelineStatus(status) {
+  const el = document.getElementById('pipeline-status');
+  el.className = 'status-badge status-' + status;
+  el.textContent = status.charAt(0).toUpperCase() + status.slice(1);
+}
+
+async function submitTask() {
+  const input = document.getElementById('task-input');
+  const task = input.value.trim();
+  if (!task) return;
+  document.getElementById('task-btn').disabled = true;
+
+  // Reset
+  totalInputTokens = 0; totalOutputTokens = 0; eventCount = 0;
+  Object.keys(agentTokens).forEach(k => { agentTokens[k] = {i:0,o:0}; });
+  ['Developer','Reviewer','QA'].forEach(n => setAgentStatus(n, 'idle', 'Waiting...'));
+  document.getElementById('timeline').innerHTML = '';
+  document.getElementById('m-input-tokens').textContent = '0';
+  document.getElementById('m-output-tokens').textContent = '0';
+  document.getElementById('m-duration').textContent = '0s';
+  document.getElementById('m-events').textContent = '0';
+
+  try {
+    await fetch('/api/task', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({task}) });
+  } catch(e) {
+    console.error('Failed to submit task:', e);
+    document.getElementById('task-btn').disabled = false;
+  }
+}
+
+// WebSocket connection
+function connectWS() {
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const ws = new WebSocket(proto + '//' + location.host + '/ws');
+  ws.onmessage = (e) => { handleEvent(JSON.parse(e.data)); };
+  ws.onclose = () => { setTimeout(connectWS, 2000); };
+  ws.onerror = () => { ws.close(); };
+}
+
+// Load existing events on page load
+fetch('/api/events').then(r => r.json()).then(events => {
+  events.forEach(handleEvent);
+}).catch(() => {});
+
+connectWS();
+
+// Enter key to submit
+document.getElementById('task-input').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') submitTask();
+});
+</script>
+</body>
+</html>

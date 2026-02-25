@@ -1,0 +1,16 @@
+[project]
+name = "dev-agents"
+version = "0.1.0"
+description = "Multi-AI agent system for development, code review, and QA"
+requires-python = ">=3.10"
+dependencies = [
+    "anthropic>=0.42.0",
+    "pydantic>=2.0",
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+    "websockets>=13.0",
+]
+
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
